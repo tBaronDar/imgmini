@@ -1,3 +1,4 @@
+use image::imageops::FilterType;
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
@@ -60,4 +61,57 @@ fn main() {
     println!();
     println!("Found {} image(s). Starting conversion...", entries.len());
     println!();
+
+    let mut success = 0;
+    let mut failed = 0;
+
+    for entry in &entries {
+        let path = entry.path();
+        let filename = path.file_name().unwrap().to_string_lossy();
+
+        print!(
+            "  [{}/{}] {} ... ",
+            success + failed + 1,
+            entries.len(),
+            filename
+        );
+        io::stdout().flush().unwrap();
+
+        match process_image(&path, output_dir) {
+            Ok((orig_w, orig_h, new_w, new_h)) => {
+                println!("✓  {}×{} → {}×{}", orig_w, orig_h, new_w, new_h);
+                success += 1;
+            }
+            Err(e) => {
+                println!("✗  Error: {}", e);
+                failed += 1;
+            }
+        }
+    }
+    println!();
+    println!("──────────────────────────────");
+    println!(
+        "Done. {} converted, {} failed. Check ./output/",
+        success, failed
+    );
+}
+
+fn process_image(input_path: &Path, output_dir: &Path) -> Result<(u32, u32, u32, u32), String> {
+    let img = image::open(input_path).map_err(|e| e.to_string())?;
+
+    let orig_w = img.width();
+    let orig_h = img.height();
+
+    let new_w = (orig_w as f32 * 0.25).round() as u32;
+    let new_h = (orig_h as f32 * 0.25).round() as u32;
+
+    // Lanczos3 = best quality downscaling
+    let resized = img.resize(new_w, new_h, FilterType::Lanczos3);
+
+    let filename = input_path.file_name().unwrap();
+    let output_path = output_dir.join(filename);
+
+    resized.save(&output_path).map_err(|e| e.to_string())?;
+
+    Ok((orig_w, orig_h, new_w, new_h))
 }
